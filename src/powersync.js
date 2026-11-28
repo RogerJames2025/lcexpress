@@ -508,19 +508,19 @@ async function syncStatus() {
 // mantiene su checkpoint y solicita únicamente los cambios posteriores. Del mismo modo,
 // uploadData() procesa únicamente las operaciones pendientes en ps_crud.
 async function syncNow({ timeoutMs = 20000 } = {}) {
-  // Forzar una reconexión NO borra SQLite ni vuelve a descargar toda la base.
-  // PowerSync conserva su checkpoint y pide solo cambios posteriores; la reconexión
-  // también dispara uploadData() para vaciar ps_crud según la documentación oficial.
+  const before = await syncStatus();
   await startPowerSync({ forceReconnect: true });
-  const startedAt = Date.now();
-  let previousPending = await pendingCount();
-  while (Date.now() - startedAt < timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const previous = new Date(before.lastSyncedAt || 0).getTime();
+  while (Date.now() < deadline) {
     const st = await syncStatus();
-    if (st.pending === 0 && st.connected) return st;
-    if (st.pending < previousPending) previousPending = st.pending;
+    const applied = new Date(st.lastSyncedAt || 0).getTime() > previous;
+    if (st.pending === 0 && st.connected && st.hasSynced && applied)
+      return { ...st, checkpointAdvanced: true };
     await new Promise(resolve => setTimeout(resolve, 350));
   }
-  return syncStatus();
+  const st = await syncStatus();
+  return { ...st, checkpointAdvanced: new Date(st.lastSyncedAt || 0).getTime() > previous };
 }
 
 async function syncDiagnostics() {
