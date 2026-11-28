@@ -523,6 +523,36 @@ async function syncNow({ timeoutMs = 20000 } = {}) {
   return { ...st, checkpointAdvanced: new Date(st.lastSyncedAt || 0).getTime() > previous };
 }
 
+// Read-only watchdog: a stale timestamp alone is not proof of a blocked checkpoint.
+let checkpointWatchBusy = false;
+let checkpointWatchFirst = 0;
+let checkpointWatchLastRetry = 0;
+async function vigilarCheckpoint() {
+  if (!started || checkpointWatchBusy || !navigator.onLine || document.hidden) return;
+  checkpointWatchBusy = true;
+  try {
+    const st = await syncStatus();
+    if (!st.connected || !st.hasSynced) { checkpointWatchFirst = 0; return; }
+    const rows = await db.getAll('SELECT count(*) AS n FROM ps_buckets WHERE last_op > last_applied_op');
+    const pending = await db.getAll('SELECT count(*) AS n FROM ps_crud');
+    if (!Number(rows[0]?.n) || Number(pending[0]?.n) !== 0) {
+      checkpointWatchFirst = 0; return;
+    }
+    const now = Date.now();
+    if (!checkpointWatchFirst) checkpointWatchFirst = now;
+    if (now - checkpointWatchFirst < 120000) return;
+    window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-retrasado', {
+      detail: { lastSyncedAt: st.lastSyncedAt, pending: 0 }
+    }));
+    if (now - checkpointWatchLastRetry < 900000 || connectPromise) return;
+    checkpointWatchLastRetry = now;
+    await startPowerSync({ forceReconnect: true });
+  } catch (e) {
+    console.warn('LCexpress: supervisión de checkpoint no disponible', e);
+  } finally { checkpointWatchBusy = false; }
+}
+setInterval(vigilarCheckpoint, 30000);
+
 async function syncDiagnostics() {
   const st = await syncStatus();
   let firstPending = null;
