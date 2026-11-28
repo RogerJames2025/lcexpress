@@ -537,6 +537,7 @@ async function vigilarCheckpoint() {
     const rows = await db.getAll('SELECT count(*) AS n FROM ps_buckets WHERE last_op > last_applied_op');
     const pending = await db.getAll('SELECT count(*) AS n FROM ps_crud');
     if (!Number(rows[0]?.n) || Number(pending[0]?.n) !== 0) {
+      if (!Number(rows[0]?.n)) window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-recuperado'));
       checkpointWatchFirst = 0; return;
     }
     const now = Date.now();
