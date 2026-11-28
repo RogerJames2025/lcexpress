@@ -527,6 +527,7 @@ async function syncNow({ timeoutMs = 20000 } = {}) {
 let checkpointWatchBusy = false;
 let checkpointWatchFirst = 0;
 let checkpointWatchApplied = null;
+let checkpointWatchBlocked = false;
 let checkpointWatchLastRetry = 0;
 async function vigilarCheckpoint() {
   if (!started || checkpointWatchBusy || !navigator.onLine || document.hidden) return;
@@ -537,7 +538,10 @@ async function vigilarCheckpoint() {
     const rows = await db.getAll('SELECT count(*) AS n FROM ps_buckets WHERE last_op > last_applied_op');
     const pending = await db.getAll('SELECT count(*) AS n FROM ps_crud');
     if (!Number(rows[0]?.n) || Number(pending[0]?.n) !== 0) {
-      if (!Number(rows[0]?.n)) window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-recuperado'));
+      if (Number(rows[0]?.n) === 0 && checkpointWatchBlocked) {
+        checkpointWatchBlocked = false;
+        window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-recuperado'));
+      }
       checkpointWatchFirst = 0; return;
     }
     const now = Date.now();
@@ -548,9 +552,12 @@ async function vigilarCheckpoint() {
     }
     if (!checkpointWatchFirst) checkpointWatchFirst = now;
     if (now - checkpointWatchFirst < 120000) return;
-    window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-retrasado', {
-      detail: { lastSyncedAt: st.lastSyncedAt, pending: 0 }
-    }));
+    if (!checkpointWatchBlocked) {
+      checkpointWatchBlocked = true;
+      window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-retrasado', {
+        detail: { lastSyncedAt: st.lastSyncedAt, pending: 0 }
+      }));
+    }
     if (now - checkpointWatchLastRetry < 900000 || connectPromise) return;
     checkpointWatchLastRetry = now;
     await startPowerSync({ forceReconnect: true });
