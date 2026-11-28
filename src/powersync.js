@@ -481,7 +481,7 @@ async function pendingCount() {
   try {
     const rows = await db.getAll('SELECT count(*) AS n FROM ps_crud');
     return Number(rows?.[0]?.n || 0);
-  } catch { return 0; }
+  } catch { return null; }
 }
 
 async function profile(uid) {
@@ -526,6 +526,7 @@ async function syncNow({ timeoutMs = 20000 } = {}) {
 // Read-only watchdog: a stale timestamp alone is not proof of a blocked checkpoint.
 let checkpointWatchBusy = false;
 let checkpointWatchFirst = 0;
+let checkpointWatchApplied = null;
 let checkpointWatchLastRetry = 0;
 async function vigilarCheckpoint() {
   if (!started || checkpointWatchBusy || !navigator.onLine || document.hidden) return;
@@ -539,6 +540,11 @@ async function vigilarCheckpoint() {
       checkpointWatchFirst = 0; return;
     }
     const now = Date.now();
+    const applied = new Date(st.lastSyncedAt || 0).getTime();
+    if (checkpointWatchApplied !== applied) {
+      checkpointWatchApplied = applied;
+      checkpointWatchFirst = now;
+    }
     if (!checkpointWatchFirst) checkpointWatchFirst = now;
     if (now - checkpointWatchFirst < 120000) return;
     window.dispatchEvent(new CustomEvent('lcexpress-checkpoint-retrasado', {
