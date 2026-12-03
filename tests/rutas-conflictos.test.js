@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {RutaCola112} from '../src/ruta-cola112.js';
+const row=(id,ruta,accion,estado='PENDIENTE',error=null)=>({id,ruta,estado,error,solicitud:JSON.stringify({p_op:id,p_accion:accion,p_datos:{ruta}})});
+function fixture(rows,orders=[]){const calls=[];const db={getAll:async sql=>sql.includes('lc_cola_local')?orders:rows,execute:async()=>{},writeTransaction:async fn=>fn(db)};const q=new RutaCola112(db,'actor',async(name,args)=>{calls.push([name,args]);if(name==='lc_ruta112_consultar')return {data:{ruta:null}};if(name==='lc_confirmacion112')return {data:{estado:'SIN_CONFIRMACION'}};if(name==='lc_consultar_correccion112')return {data:null};return {data:{ok:true,op:args.p_op,ruta:args.p_datos.ruta}};});q.update=async(id,estado)=>{rows.find(r=>r.id===id).estado=estado};return {q,calls};}
+test('conflicto antiguo no bloquea cierre independiente',async()=>{const rows=[row('a','old','ABRIR','CONFLICTO','RUTA_YA_ABIERTA'),row('b','new','CERRAR')];const {q,calls}=fixture(rows);await q.send();assert.equal(rows[0].estado,'CONFLICTO');assert.equal(rows[1].estado,'CONFIRMADO');assert.equal(calls.length,1);});
+test('conflicto conserva dependencias de la misma ruta',async()=>{const rows=[row('a','old','ABRIR','CONFLICTO'),row('b','old','GASTO')];const {q,calls}=fixture(rows);await q.send();assert.equal(calls.length,0);assert.equal(rows[1].estado,'PENDIENTE');});
+test('cierre espera ventas pendientes',async()=>{const rows=[row('b','new','CERRAR')];const {q,calls}=fixture(rows,[{estado:'PENDIENTE',solicitud:JSON.stringify({p_pedido:{ruta_id:'new'}})}]);await q.send();assert.equal(calls.length,0);assert.equal(rows[0].estado,'PENDIENTE');});
