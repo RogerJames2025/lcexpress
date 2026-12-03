@@ -901,11 +901,31 @@ async function actualizarAplicacion(){
 window.actualizarAplicacion=actualizarAplicacion;
 
 if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
+  let releasePending=false,releaseChecking=false,lastInteraction=Date.now();
+  for(const event of ['pointerdown','keydown','input','touchstart'])document.addEventListener(event,()=>{lastInteraction=Date.now()},{capture:true,passive:true});
+  function releaseIdle(){return navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!currentInventory&&!inventarioEnCurso()&&!activeRoute&&!liveSyncBusy&&!inv36Busy;}
+  async function applyReleaseWhenIdle(){
+    if(!releasePending||releaseChecking||!releaseIdle())return;
+    releaseChecking=true;
+    try{
+      const cloud=await esperarCloud(),st=await cloud.syncStatus();
+      if(!st.connected||!st.hasSynced||st.pending!==0||!authSession?.user?.id)return;
+      const actor=authSession.user.id;
+      const routes=await cloud.db.getAll('SELECT id FROM lc_ruta_cola112 WHERE actor=? AND estado<>?',[actor,'CONFIRMADO']);
+      const orders=await cloud.db.getAll('SELECT id FROM lc_cola_local WHERE actor=? AND estado NOT IN (?,?,?)',[actor,'CONFIRMADO','SUSTITUIDO','CANCELADO_LOCAL']);
+      if(routes.length||orders.length||localStorage.getItem('lcexpress_ruta112_op_'+actor)||!releaseIdle())return;
+      releasePending=false;location.reload();
+    }catch(e){console.warn('Actualización aplazada por seguridad',e)}finally{releaseChecking=false;}
+  }
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    toast('Actualización disponible. Guarda tu trabajo antes de recargar.');
+    releasePending=true;
+    toast('Actualización disponible. Se aplicará cuando no haya trabajo pendiente.');
   });
+  setInterval(()=>{void applyReleaseWhenIdle()},15000);
   navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
     reg.update().catch(()=>{});
+    setInterval(()=>{if(navigator.onLine)reg.update().catch(()=>{})},60000);
+    window.addEventListener('online',()=>{reg.update().catch(()=>{})});
     reg.addEventListener('updatefound',()=>{
       const w=reg.installing;if(!w)return;
       w.addEventListener('statechange',()=>{
