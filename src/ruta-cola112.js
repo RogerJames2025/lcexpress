@@ -2,16 +2,22 @@
 export class RutaCola112 {
  constructor(db,actor,rpc,uuid=()=>crypto.randomUUID()){if(!actor)throw Error('Sesión requerida');Object.assign(this,{db,actor,rpc,uuid});}
  rows(){return this.db.getAll('SELECT * FROM lc_ruta_cola112 WHERE actor=? ORDER BY orden',[this.actor]);}
- async aperturasAislables(rows=undefined){
+ async aperturasAislables(rows=undefined,{permitirRutaActiva=false}={}){
   if(!globalThis.navigator?.onLine)return new Set();
   const {data,error}=await this.rpc('lc_ruta112_consultar',{});
-  if(error||!data||data.ruta!==null)return new Set();
+  if(error||!data||!Object.hasOwn(data,'ruta')||(!permitirRutaActiva&&data.ruta!==null))return new Set();
   rows=rows||await this.rows();const ids=new Set();
-  for(const row of rows){if(row.estado!=='CONFLICTO'||row.error!=='RUTA_YA_ABIERTA'||JSON.parse(row.solicitud).p_accion!=='ABRIR'||rows.filter(x=>x.ruta===row.ruta).length!==1)continue;
+  for(const row of rows){if(data.ruta?.id===row.ruta||row.estado!=='CONFLICTO'||row.error!=='RUTA_YA_ABIERTA'||JSON.parse(row.solicitud).p_accion!=='ABRIR'||rows.filter(x=>x.ruta===row.ruta).length!==1)continue;
    const confirmation=await this.rpc('lc_confirmacion112',{p_tipo:'RUTA',p_solicitud:JSON.parse(row.solicitud)});
    const correction=await this.rpc('lc_consultar_correccion112',{p_ruta:row.ruta});
    if(!confirmation.error&&confirmation.data?.estado==='SIN_CONFIRMACION'&&!correction.error&&correction.data===null)ids.add(row.id);
   }return ids;
+ }
+ async conflictosHistoricos(){
+  const rows=await this.rows();
+  const ids=await this.aperturasAislables(rows,{permitirRutaActiva:true});
+  const orders=await this.db.getAll('SELECT * FROM lc_cola_local');
+  return new Set(rows.filter(x=>ids.has(x.id)&&!orders.some(o=>JSON.parse(o.solicitud).p_pedido?.ruta_id===x.ruta)).map(x=>x.id));
  }
  async enqueue(action,payload){if(!['ABRIR','GASTO','CERRAR'].includes(action))throw Error('Acción inválida');const id=this.uuid();const datos=structuredClone(payload);datos.ocurrido_en=datos.ocurrido_en||new Date().toISOString();const ruta=action==='ABRIR'?'r112-'+id:datos.ruta;if(!ruta)throw Error('Ruta requerida');const aislables=action==='ABRIR'?await this.aperturasAislables():new Set();await this.db.writeTransaction(async tx=>{const rows=await tx.getAll('SELECT * FROM lc_ruta_cola112 WHERE actor=? ORDER BY orden',[this.actor]);const last=rows.filter(x=>x.ruta===ruta);if(last.some(x=>JSON.parse(x.solicitud).p_accion==='CERRAR'))throw Error('Ruta con cierre registrado');if(action==='ABRIR'){const orders=await tx.getAll('SELECT * FROM lc_cola_local WHERE actor=?',[this.actor]);if(rows.some(x=>JSON.parse(x.solicitud).p_accion==='ABRIR'&&x.estado!=='CONFIRMADO'&&!(aislables.has(x.id)&&x.estado==='CONFLICTO'&&x.error==='RUTA_YA_ABIERTA'&&rows.filter(y=>y.ruta===x.ruta).length===1&&!orders.some(o=>JSON.parse(o.solicitud).p_pedido?.ruta_id===x.ruta))))throw Error('Apertura pendiente');}const args={p_op:id,p_accion:action,p_datos:datos};await tx.execute('INSERT INTO lc_ruta_cola112(id,actor,ruta,orden,creado,solicitud,estado) VALUES(?,?,?,?,?,?,?)',[id,this.actor,ruta,(rows.at(-1)?.orden||0)+1,new Date().toISOString(),JSON.stringify(args),'PENDIENTE']);});return {id,ruta};}
  async update(id,estado,respuesta,error){await this.db.execute('UPDATE lc_ruta_cola112 SET estado=?,respuesta=?,error=? WHERE id=? AND actor=?',[estado,respuesta?JSON.stringify(respuesta):null,error||null,id,this.actor]);}
