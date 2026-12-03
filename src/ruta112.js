@@ -55,4 +55,4 @@ setInterval(()=>{void sincronizarRutaPendiente112()},15000);
 window.addEventListener('online',()=>{void sincronizarRutaPendiente112()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void sincronizarRutaPendiente112()});
 window.addEventListener('lcexpress-cloud-ready',()=>{void sincronizarRutaPendiente112()});
-window.LCRuta112={abrir,async activa(actor,oficial){return rutaLocalActiva(window.LCCloud.db,actor,oficial);},async bloqueada(actor,id){const rows=await colaRuta(actor).rows();return rows.some(x=>x.ruta===id&&JSON.parse(x.solicitud).p_accion==='CERRAR');}};
+window.LCRuta112={abrir,async conflictosHistoricos(actor){return colaRuta(actor).conflictosHistoricos();},async activa(actor,oficial){return rutaLocalActiva(window.LCCloud.db,actor,oficial);},async bloqueada(actor,id){const rows=await colaRuta(actor).rows();return rows.some(x=>x.ruta===id&&JSON.parse(x.solicitud).p_accion==='CERRAR');}};
