@@ -38,7 +38,12 @@ async function sincronizarRutaPendiente112(){
   if(error||!session?.user?.id)return;
   const actor=session.user.id,q=colaRuta(actor),rows=await q.rows();
   const pendientes=rows.filter(r=>r.estado!=='CONFIRMADO');
-  if(!pendientes.some(r=>r.estado!=='CONFLICTO'))return;
+  // Consultar confirmaciones exactas sin reenviar operaciones rechazadas.
+  for(const row of pendientes.filter(r=>r.estado==='CONFLICTO')){
+   try{await recuperarConfirmacion112(q,'RUTA',row.id);}catch(e){console.warn('Confirmación de ruta pendiente de revisión',e);}
+  }
+  const actuales=(await q.rows()).filter(r=>r.estado!=='CONFIRMADO');
+  if(!actuales.some(r=>r.estado!=='CONFLICTO'))return;
   await window.LCSyncRutaPedidos112(actor);
   const restantes=(await q.rows()).filter(r=>r.estado!=='CONFIRMADO');
   if(restantes.length!==pendientes.length){
