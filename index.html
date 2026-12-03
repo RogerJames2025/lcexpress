@@ -911,7 +911,7 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       const cloud=await esperarCloud(),st=await cloud.syncStatus();
       if(!st.connected||!st.hasSynced||st.pending!==0||!authSession?.user?.id)return;
       const actor=authSession.user.id;
-      const routes=await cloud.db.getAll('SELECT id FROM lc_ruta_cola112 WHERE actor=? AND estado<>?',[actor,'CONFIRMADO']);
+      const routes=await cloud.db.getAll('SELECT id FROM lc_ruta_cola112 WHERE actor=? AND estado NOT IN (?,?)',[actor,'CONFIRMADO','CONFLICTO']);
       const orders=await cloud.db.getAll('SELECT id FROM lc_cola_local WHERE actor=? AND estado NOT IN (?,?,?)',[actor,'CONFIRMADO','SUSTITUIDO','CANCELADO_LOCAL']);
       if(routes.length||orders.length||localStorage.getItem('lcexpress_ruta112_op_'+actor)||!releaseIdle())return;
       releasePending=false;location.reload();
