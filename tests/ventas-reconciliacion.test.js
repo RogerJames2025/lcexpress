@@ -20,3 +20,6 @@ function tardia(autorizada){
  return {q,row,calls};
 }
 for(const autorizada of [true,false])test('venta tardía '+(autorizada?'autorizada se reactiva':'sin autorización se conserva'),async()=>{const {q,row,calls}=tardia(autorizada);const original=row.solicitud;await q.reconciliarConflictos();assert.equal(row.estado,autorizada?'PENDIENTE':'CONFLICTO');assert.equal(row.solicitud,original);assert.deepEqual(calls,['lc_confirmacion112','lc_consultar_venta_tardia112']);});
+
+for(const estado of ['PENDIENTE','ENVIANDO'])for(const exact of [true,false])test('recuperación tras interrupción '+estado+' '+exact,async()=>{const {q,row,calls}=setup(exact);row.estado=estado;row.error='Failed to fetch';const original=row.solicitud;await q.reconciliarConflictos();assert.equal(row.estado,exact?'CONFIRMADO':estado);assert.equal(row.solicitud,original);assert.deepEqual(calls,['lc_confirmacion112']);});
+test('sin conexión no consulta ni cambia la venta',async()=>{const {q,row,calls}=setup(true);row.estado='PENDIENTE';row.error='Failed to fetch';Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});try{await q.reconciliarConflictos();assert.equal(row.estado,'PENDIENTE');assert.deepEqual(calls,[]);}finally{Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});}});
