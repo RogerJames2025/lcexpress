@@ -542,7 +542,7 @@ let currentInventory=null,inventoryHeartbeatTimer=null,lastAutoInventoryId=null,
 
 function openDB(){return Promise.resolve(window.LCCloud?.db||null)}
 const OFFLINE_DATA_KEY='lcexpress_offline_data_v2',OFFLINE_PENDING_KEY='lcexpress_offline_pending_v40';
-let snapshot112={}, snapshotDB112=null, snapshotWrites112=Promise.resolve();
+let snapshot112={}, snapshotDB112=null, snapshotWrites112=Promise.resolve();let snapshotDirty112=false,snapshotRevision112=0;
 function snapshotTx112(mode,fn){return new Promise((resolve,reject)=>{const tx=snapshotDB112.transaction('datos',mode);let result;try{const req=fn(tx.objectStore('datos'));if(req)req.onsuccess=()=>{result=req.result};}catch(e){tx.abort();reject(e);return;}tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error||Error('Transacción cancelada'));tx.onerror=()=>reject(tx.error);});}
 async function iniciarSnapshot112(){
  const raw=localStorage.getItem(OFFLINE_DATA_KEY);
@@ -555,7 +555,7 @@ async function iniciarSnapshot112(){
  }catch(e){console.warn('No se pudo migrar snapshot; se conserva el original',e);}
 }
 function leerOfflineData(){return structuredClone(snapshot112)}
-function escribirOfflineData(data){snapshot112=data||{};if(!snapshotDB112)return false;const copia=structuredClone(snapshot112);snapshotWrites112=snapshotWrites112.catch(()=>{}).then(()=>snapshotTx112('readwrite',o=>o.put(copia,'actual'))).catch(e=>console.warn('No se pudo persistir snapshot',e));return true;}
+function escribirOfflineData(data){snapshot112=data||{};snapshotDirty112=true;const revision=++snapshotRevision112;if(!snapshotDB112)return false;const copia=structuredClone(snapshot112);snapshotWrites112=snapshotWrites112.catch(()=>{}).then(()=>snapshotTx112('readwrite',o=>o.put(copia,'actual'))).then(()=>{if(revision===snapshotRevision112)snapshotDirty112=false;}).catch(e=>console.warn('No se pudo persistir snapshot',e));return true;}
 function snapshotStore(store,list){const d=leerOfflineData();d[store]=Array.isArray(list)?list:[];d._fecha=new Date().toISOString();escribirOfflineData(d)}
 function getOfflineStore(store){const d=leerOfflineData();return Array.isArray(d[store])?JSON.parse(JSON.stringify(d[store])):[]}
 function mutarOfflinePut(store,obj){const d=leerOfflineData(),a=Array.isArray(d[store])?d[store]:[],ix=a.findIndex(x=>x.id===obj.id);if(ix>=0)a[ix]=obj;else a.push(obj);d[store]=a;d._fecha=new Date().toISOString();escribirOfflineData(d)}
@@ -930,7 +930,9 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       if(!st.connected||!st.hasSynced||st.pending!==0||!authSession?.user?.id)return;
       const actor=authSession.user.id;
       const q=await window.LCLab18.queue(actor);
-      if(q.running||q.reconciling||!releaseIdle())return;
+      const snapshotFlight=snapshotWrites112;
+      await snapshotFlight;
+      if(snapshotDirty112||snapshotFlight!==snapshotWrites112||q.running||q.reconciling||replayOfflineFlight112||ventasAutoBusy112||inv37Queue?.running||!releaseIdle())return;
       releasePending=false;location.reload();
     }catch(e){console.warn('Actualización aplazada por seguridad',e)}finally{releaseChecking=false;}
   }
