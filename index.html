@@ -748,7 +748,7 @@ async function esperarSincronizacionInicial(maxMs=15000){
   return false;
 }
 // Solo lectura: reconcilia ventas confirmadas que PowerSync aún no entrega.
-async function reconciliarVentasAutomaticas112(){const actor=authSession?.user?.id;if(!actor||!navigator.onLine||!window.LCLab18?.queue)return;try{const q=await window.LCLab18.queue(actor);await q.reconciliarConflictos();if(authSession?.user?.id===actor)await updateSyncStatus();}catch(e){console.warn('Reconciliación de ventas',e);}}
+async function reconciliarVentasAutomaticas112(){const actor=authSession?.user?.id;if(!actor||!navigator.onLine||!window.LCLab18?.queue)return;try{const q=await window.LCLab18.queue(actor);await q.reconciliarConflictos();if(authSession?.user?.id===actor){await window.LCSyncRutaPedidos112(actor);await updateSyncStatus();}}catch(e){console.warn('Reconciliación de ventas',e);}}
 window.addEventListener('online',()=>void reconciliarVentasAutomaticas112());setInterval(()=>void reconciliarVentasAutomaticas112(),30000);
 let conciliacionConfirmados112={at:0,ids:'',pedidos:[]};
 async function recuperarConfirmadosNoVisibles112(){
@@ -905,7 +905,7 @@ window.actualizarAplicacion=actualizarAplicacion;
 if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   let releasePending=false,releaseChecking=false,lastInteraction=Date.now();
   for(const event of ['pointerdown','keydown','input','touchstart'])document.addEventListener(event,()=>{lastInteraction=Date.now()},{capture:true,passive:true});
-  function releaseIdle(){return navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!currentInventory&&!inventarioEnCurso()&&!activeRoute&&!liveSyncBusy&&!inv36Busy;}
+  function releaseIdle(){return navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!liveSyncBusy&&!inv36Busy;}
   async function applyReleaseWhenIdle(){
     if(!releasePending||releaseChecking||!releaseIdle())return;
     releaseChecking=true;
@@ -913,9 +913,8 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       const cloud=await esperarCloud(),st=await cloud.syncStatus();
       if(!st.connected||!st.hasSynced||st.pending!==0||!authSession?.user?.id)return;
       const actor=authSession.user.id;
-      const routes=await cloud.db.getAll('SELECT id FROM lc_ruta_cola112 WHERE actor=? AND estado NOT IN (?,?)',[actor,'CONFIRMADO','CONFLICTO']);
-      const orders=await cloud.db.getAll('SELECT id FROM lc_cola_local WHERE actor=? AND estado NOT IN (?,?,?)',[actor,'CONFIRMADO','SUSTITUIDO','CANCELADO_LOCAL']);
-      if(routes.length||orders.length||localStorage.getItem('lcexpress_ruta112_op_'+actor)||!releaseIdle())return;
+      const q=await window.LCLab18.queue(actor);
+      if(q.running||q.reconciling||!releaseIdle())return;
       releasePending=false;location.reload();
     }catch(e){console.warn('Actualización aplazada por seguridad',e)}finally{releaseChecking=false;}
   }
@@ -925,6 +924,7 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   });
   setInterval(()=>{void applyReleaseWhenIdle()},15000);
   navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
+    if(reg.waiting){releasePending=true;reg.waiting.postMessage({type:'SKIP_WAITING'});}
     reg.update().catch(()=>{});
     setInterval(()=>{if(navigator.onLine)reg.update().catch(()=>{})},60000);
     window.addEventListener('online',()=>{reg.update().catch(()=>{})});
@@ -932,7 +932,7 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       const w=reg.installing;if(!w)return;
       w.addEventListener('statechange',()=>{
         if(w.state==='installed'&&navigator.serviceWorker.controller){
-          toast('Nueva versión disponible. Presiona “Actualizar aplicación”.');
+          releasePending=true;w.postMessage({type:'SKIP_WAITING'});toast('Nueva versión descargada. Se aplicará automáticamente.');
         }
       });
     });
