@@ -940,12 +940,14 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
         if(st.lastUploadError!=='Escritura protegida; cola conservada para revisión')return;
         const head=await cloud.db.getNextCrudTransaction();
         if(!head?.crud?.some(op=>['rutas','pedidos','pedido_detalle','productos','inventario_movimientos','perfiles','inventarios','inventario_detalle','inventario_aportes','inventario_participantes'].includes(op.table)))return;
-      }else if(!st.connected||!st.hasSynced)return;
+      }else if(st.pending!==0)return;
       const actor=authSession.user.id;
       const q=await window.LCLab18.queue(actor);
       const snapshotFlight=snapshotWrites112;
       await snapshotFlight;
       if(snapshotDirty112||snapshotFlight!==snapshotWrites112||q.running||q.reconciling||replayOfflineFlight112||ventasAutoBusy112||inv37Queue?.running||!releaseIdle())return;
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(!reg?.active||reg.installing||reg.waiting||!navigator.serviceWorker.controller||authSession?.user?.id!==actor||snapshotDirty112||snapshotFlight!==snapshotWrites112||q.running||q.reconciling||replayOfflineFlight112||ventasAutoBusy112||inv37Queue?.running||!releaseIdle())return;
       releasePending=false;location.reload();
     }catch(e){console.warn('Actualización aplazada por seguridad',e)}finally{releaseChecking=false;}
   }
