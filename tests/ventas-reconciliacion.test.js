@@ -11,3 +11,12 @@ function setup(exact){
 }
 test('recupera confirmación exacta sin reenviar venta',async()=>{const {q,row,calls}=setup(true);await q.reconciliarConflictos();assert.equal(row.estado,'CONFIRMADO');assert.deepEqual(calls,['lc_confirmacion112']);});
 test('conserva venta sin confirmación oficial',async()=>{const {q,row,calls}=setup(false);await q.reconciliarConflictos();assert.equal(row.estado,'CONFLICTO');assert.deepEqual(calls,['lc_confirmacion112']);});
+
+function tardia(autorizada){
+ const actor='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+ const row={id,actor,pedido_id:'pedido',estado:'CONFLICTO',solicitud:JSON.stringify({p_operacion:id,p_revision:0,p_accion:'GUARDAR',p_pedido:{id:'pedido',ruta_id:'ruta'},p_items:[{vendedor_id:actor}],p_device_id:'tablet'}),respuesta:JSON.stringify({codigo:'RUTA_NO_ACTIVA_O_AJENA'}),error:null};
+ const calls=[],db={getAll:async()=>[{...row}],writeTransaction:async fn=>fn(db),execute:async(sql,args)=>{row.estado=args[0];}};
+ const q=new Queue(db,actor,async(name,args)=>{calls.push(name);return {data:name==='lc_confirmacion112'?{estado:'SIN_CONFIRMACION'}:autorizada?{estado:'AUTORIZADA',operacion:id}:null};});
+ return {q,row,calls};
+}
+for(const autorizada of [true,false])test('venta tardía '+(autorizada?'autorizada se reactiva':'sin autorización se conserva'),async()=>{const {q,row,calls}=tardia(autorizada);const original=row.solicitud;await q.reconciliarConflictos();assert.equal(row.estado,autorizada?'PENDIENTE':'CONFLICTO');assert.equal(row.solicitud,original);assert.deepEqual(calls,['lc_confirmacion112','lc_consultar_venta_tardia112']);});
