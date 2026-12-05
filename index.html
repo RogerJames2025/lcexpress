@@ -921,7 +921,7 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   let releaseProbe=false;
   async function checkPublishedRelease(reg){if(releaseProbe||!navigator.onLine)return;releaseProbe=true;try{const response=await fetch('/lc-release.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)return;const {build}=await response.json();if(!/^[a-f0-9]{20}$/.test(build)||build===installedBuild)return;await reg.update();if(reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});if(!reg.installing&&!reg.waiting)releasePending=true;}catch(e){console.warn('Verificación de versión',e)}finally{releaseProbe=false;}}
   for(const event of ['pointerdown','keydown','input','touchstart'])document.addEventListener(event,()=>{lastInteraction=Date.now()},{capture:true,passive:true});
-  function releaseIdle(){return navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!liveSyncBusy&&!inv36Busy;}
+  function releaseIdle(){return !window.LCRutaPedidosBusy112?.()&&navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!liveSyncBusy&&!inv36Busy;}
   async function applyReleaseWhenIdle(){
     if(!releasePending||releaseChecking||!releaseIdle())return;
     releaseChecking=true;
