@@ -196,11 +196,12 @@ dialog{border:0;border-radius:18px;max-width:760px;width:calc(100% - 20px);paddi
 <section class="more-section"><h3>🧾 Operación</h3><div class="more-actions"><button onclick="cerrarMenu();abrirHistorialPedidos()">🧾 Historial de pedidos</button><button onclick="cerrarMenu();abrirHistorialRutas()">🚚 Historial de rutas</button><button onclick="cerrarMenu();abrirCalendarioRutas()">📅 Calendario de rutas</button></div></section>
 <section class="more-section"><h3>📦 Inventario</h3><div class="more-actions"><button onclick="cerrarMenu();abrirInventarios()">🧮 Inventario / toma física</button><button onclick="cerrarMenu();abrirMovimientosInventario()">📚 Movimientos de inventario</button><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirMovimientoMasivo()">📥 Entrada / salida masiva</button><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirCatalogos()">🗂️ Catálogos de productos</button></div></section>
 <section class="more-section"><h3>📊 Reportes y archivos</h3><div class="more-actions"><button onclick="cerrarMenu();abrirReportes()">📄 Reportes PDF</button><button onclick="cerrarMenu();exportarExcel()">📗 Exportar inventario Excel</button><button onclick="cerrarMenu();exportarPDF()">📕 Exportar inventario PDF</button><label class="admin-action" data-admin-only>📥 Importar inventario Excel<input hidden id="importExcel" type="file" accept=".xlsx,.xls" onchange="importarExcel(event)"></label></div></section>
-<section class="more-section"><h3>⚙️ Administración y nube</h3><div class="more-actions"><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirConfiguracion()">⚙️ Correlativos / configuración</button><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirUsuariosAdmin()">👥 Usuarios</button><button onclick="cerrarMenu();mostrarEstadoCloud()">☁️ Estado nube / sincronización</button><button onclick="cerrarMenu();sincronizarAhora()">🔄 Sincronizar ahora</button><button onclick="cerrarMenu();actualizarAplicacion()">⬆️ Actualizar aplicación</button></div></section>
+<section class="more-section"><h3>⚙️ Administración y nube</h3><div class="more-actions"><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirConfiguracion()">⚙️ Correlativos / configuración</button><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirUsuariosAdmin()">👥 Usuarios</button><button class="admin-action" data-admin-only onclick="cerrarMenu();abrirMonitor112()">🖥️ Monitor de dispositivos</button><button onclick="cerrarMenu();mostrarEstadoCloud()">☁️ Estado nube / sincronización</button><button onclick="cerrarMenu();sincronizarAhora()">🔄 Sincronizar ahora</button><button onclick="cerrarMenu();actualizarAplicacion()">⬆️ Actualizar aplicación</button></div></section>
 <section class="more-section"><h3>💾 Respaldo y recuperación</h3><div class="more-actions"><button onclick="cerrarMenu();hacerBackup()">💾 Crear backup completo</button><label>♻️ Restaurar backup<input hidden type="file" accept=".json" onchange="cerrarMenu();restaurarBackup(event)"></label><button class="admin-action danger-action" data-admin-only onclick="cerrarMenu();reiniciarBase()">🛡️ Restauración de catálogo inicial</button></div></section>
 <section class="more-section"><h3>👤 Cuenta</h3><div class="more-actions"><button onclick="cerrarMenu();mostrarMiUsuario()">👤 Mi usuario</button><button class="danger-action" onclick="cerrarMenu();cerrarSesion()">🚪 Cerrar sesión</button></div></section>
 </div></div></dialog>
 
+<dialog id="monitor112Dlg" class="wide"><div class="modalhead"><b>🖥️ Monitor de dispositivos</b><button class="btn" onclick="cerrarDlg('monitor112Dlg')">×</button></div><div class="modalbody"><button class="btn blue" onclick="cargarMonitor112()">🔄 Actualizar</button><p class="muted">Último informe recibido; no representa conectividad en tiempo real. Las colas incluyen conflictos históricos conservados.</p><div id="monitor112Rows" style="overflow:auto"></div></div></dialog>
 <!-- ESCANER DE CODIGO DE BARRAS -->
 <dialog id="barcodeDlg" class="wide"><div class="modalhead"><b>Escanear código de barras</b><button type="button" class="btn" onclick="cerrarEscanerPedido()">×</button></div><div class="modalbody"><div class="scannerbox"><video id="barcodeVideo" playsinline muted style="display:none;width:100%;max-height:360px;background:#0f172a;border-radius:14px"></video><div id="barcodeReader"></div><div class="scannerhelp">Apunte la cámara al código de barras. Al reconocerlo, LCexpress buscará el producto y lo agregará automáticamente al pedido.</div><div class="scan-actions"><button type="button" class="btn" onclick="cerrarEscanerPedido()">Cancelar</button><button type="button" class="btn primary" onclick="usarBusquedaManualDesdeEscaner()">⌨️ Ingresar manualmente</button></div></div></div></dialog>
 
@@ -1641,7 +1642,25 @@ async function importarExcel(e){
   e.target.value=''
 }
 
-let monitorBusy112=false;
+let monitorBusy112=false,monitorRead112=false;
+function abrirMonitor112(){if(!exigirAdmin())return;$('monitor112Dlg').showModal();void cargarMonitor112();}
+async function cargarMonitor112(){
+ if(!esAdmin()||monitorRead112)return;
+ monitorRead112=true;const host=$('monitor112Rows'),actor=authSession?.user?.id;host.textContent='Consultando…';
+ try{
+ const {data,error}=await sb.from('lc_monitor_dispositivos').select('*').order('recibido',{ascending:false}).limit(500);
+ if(error)throw error;if(!esAdmin()||authSession?.user?.id!==actor){host.replaceChildren();return;}
+ let build='';try{const r=await fetch('/lc-release.json',{cache:'no-store'});if(r.ok)build=(await r.json()).build||'';}catch{}
+ if(!esAdmin()||authSession?.user?.id!==actor){host.replaceChildren();return;}
+ host.replaceChildren();if(!data?.length){host.textContent='Aún no se reciben informes.';return;}
+ const table=document.createElement('table'),head=table.createTHead().insertRow();
+ for(const title of ['Dispositivo','Usuario ID','Compilación','Último informe','Estado informado','Ventas','Rutas','Inventario','Conflictos']){const th=document.createElement('th');th.textContent=title;head.append(th);}
+ const body=table.createTBody();
+ for(const d of data){const row=body.insertRow(),age=Date.now()-Date.parse(d.recibido);for(const value of [d.dispositivo,d.actor,d.compilacion.slice(0,10)+(build&&build!==d.compilacion?' · Desactualizada':''),new Date(d.recibido).toLocaleString(),age>360000?'Sin informe reciente':d.conectado&&d.sincronizado?'Sincronizado':'Revisar conexión',d.ventas,d.rutas,d.inventario,d.conflictos])row.insertCell().textContent=String(value);}
+ host.append(table);
+ }catch(e){host.textContent='No se pudo consultar: '+(e.message||'Error de conexión');}finally{monitorRead112=false;}
+}
+setInterval(()=>{if($('monitor112Dlg')?.open)void cargarMonitor112();},60000);
 async function reportarDispositivo112(){
  const actor=authSession?.user?.id,compilacion=document.querySelector('meta[name="lc-build"]')?.content||'';
  if(monitorBusy112||!actor||!navigator.onLine||!sb||!/^[a-f0-9]{20}$/.test(compilacion))return;
