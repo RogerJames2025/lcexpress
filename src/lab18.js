@@ -75,4 +75,4 @@ if(typeof window!=='undefined'){window.LCLab18={queue,show};window.addEventListe
 
 const coordinaciones=new Map();
 export function sincronizarRutaPedidos(actor){if(!coordinaciones.has(actor)){const task=(async()=>{const r=colaRuta(actor),p=await queue(actor);await r.send();await p.send();await r.send();})().finally(()=>coordinaciones.delete(actor));coordinaciones.set(actor,task);}return coordinaciones.get(actor);}
-if(typeof window!=='undefined')window.LCSyncRutaPedidos112=sincronizarRutaPedidos;
+if(typeof window!=='undefined'){window.LCSyncRutaPedidos112=sincronizarRutaPedidos;window.LCRutaPedidosBusy112=()=>coordinaciones.size>0;}
