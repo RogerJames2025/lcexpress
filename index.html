@@ -1640,6 +1640,25 @@ async function importarExcel(e){
   if(await window.LCDialog.confirm(`Se encontraron ${list.length} productos sin códigos duplicados. ¿Reemplazar el inventario actual?`)){await replaceStore('productos',list);productos=await getAllStore('productos');llenarFiltros();renderProductos();toast('Inventario importado')}
   e.target.value=''
 }
+
+let monitorBusy112=false;
+async function reportarDispositivo112(){
+ const actor=authSession?.user?.id,compilacion=document.querySelector('meta[name="lc-build"]')?.content||'';
+ if(monitorBusy112||!actor||!navigator.onLine||!sb||!/^[a-f0-9]{20}$/.test(compilacion))return;
+ monitorBusy112=true;
+ try{
+ const cloud=await esperarCloud(),st=await cloud.syncStatus();
+ const tablas=['lc_cola_local','lc_ruta_cola112','lc_inv_cola37'];
+ const counts=[];
+ for(const tabla of tablas){const rows=await cloud.db.getAll('SELECT estado FROM '+tabla+' WHERE actor=?',[actor]);counts.push({pendientes:rows.filter(r=>['PENDIENTE','ENVIANDO','CONFLICTO'].includes(r.estado)).length,conflictos:rows.filter(r=>r.estado==='CONFLICTO').length});}
+ if(authSession?.user?.id!==actor)return;
+ const {error}=await sb.from('lc_monitor_dispositivos').upsert({actor,dispositivo:getDeviceId(),compilacion,conectado:!!st.connected,sincronizado:!!st.hasSynced,ventas:counts[0].pendientes,rutas:counts[1].pendientes,inventario:counts[2].pendientes,conflictos:counts.reduce((n,r)=>n+r.conflictos,0)},{onConflict:'actor,dispositivo'});
+ if(error)throw error;
+ }catch(e){console.warn('Monitor de dispositivos',e?.message||e)}finally{monitorBusy112=false;}
+}
+setInterval(()=>void reportarDispositivo112(),120000);
+window.addEventListener('online',()=>void reportarDispositivo112());
+
 function abrirCentroMas(){$('moreCenterDlg').showModal()}
 function toggleMenu(){abrirCentroMas()}
 const snapshotInicio112=iniciarSnapshot112();const arrancar112=()=>snapshotInicio112.then(()=>bootstrapAuth());if(window.LCCloud)arrancar112();else window.addEventListener('lcexpress-cloud-ready',arrancar112,{once:true});
