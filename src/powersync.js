@@ -239,20 +239,15 @@ let started = false;
 let connectPromise = null;
 
 export async function startPowerSync({ forceReconnect = false } = {}) {
-  if (forceReconnect) {
-    try { await db.disconnect(); } catch (e) { console.warn('LCexpress: no se pudo desconectar PowerSync antes de reconectar', e); }
-    started = false;
-    connectPromise = null;
-  }
-  if (started) return db;
-  if (connectPromise) {
-    await connectPromise;
-    return db;
-  }
-  connectPromise = (async () => {
+  if (connectPromise) return connectPromise;
+  if (started && !forceReconnect) return db;
+  connectPromise = Promise.resolve().then(async () => {
     try {
+      if (forceReconnect) {
+        await db.disconnect();
+        started = false;
+      }
       await db.connect(connector, {
-        // Reduce la espera después de una escritura, sin hacer descargas completas.
         crudUploadThrottleMs: 350,
         retryDelayMs: 2000
       });
@@ -261,12 +256,9 @@ export async function startPowerSync({ forceReconnect = false } = {}) {
     } catch (e) {
       started = false;
       throw e;
-    } finally {
-      connectPromise = null;
     }
-  })();
-  await connectPromise;
-  return db;
+  }).finally(() => { connectPromise = null; });
+  return connectPromise;
 }
 
 function historialSeguro(v){if(v==null)return [];for(let n=0;n<4&&typeof v==='string';n++){try{v=JSON.parse(v)}catch{return [v]}}return Array.isArray(v)?v:[v]}
