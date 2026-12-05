@@ -927,7 +927,12 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
     releaseChecking=true;
     try{
       const cloud=await esperarCloud(),st=await cloud.syncStatus();
-      if(!st.connected||!st.hasSynced||st.pending!==0||!authSession?.user?.id)return;
+      if(!authSession?.user?.id)return;
+      if(st.pending!==0){
+        if(st.lastUploadError!=='Escritura protegida; cola conservada para revisión')return;
+        const head=await cloud.db.getNextCrudTransaction();
+        if(!head?.crud?.some(op=>['rutas','pedidos','pedido_detalle','productos','inventario_movimientos','perfiles','inventarios','inventario_detalle','inventario_aportes','inventario_participantes'].includes(op.table)))return;
+      }else if(!st.connected||!st.hasSynced)return;
       const actor=authSession.user.id;
       const q=await window.LCLab18.queue(actor);
       const snapshotFlight=snapshotWrites112;
