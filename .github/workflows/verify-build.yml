@@ -25,8 +25,10 @@ jobs:
           node --check src/ruta-cola112.js
           node --check src/inventario37.js
       - name: Pruebas de regresion de rutas
-        run: node --test tests/rutas-conflictos.test.js tests/inventario-reconciliacion.test.js
+        run: node --test tests/rutas-conflictos.test.js tests/inventario-reconciliacion.test.js tests/ventas-reconciliacion.test.js
       - name: Compilar web
         run: npm run build
       - name: Verificar dist
-        run: test -f dist/index.html
+        run: |
+          test -f dist/index.html
+          node -e 'const fs=require("fs");const b=JSON.parse(fs.readFileSync("dist/lc-release.json")).build;if(!/^[a-f0-9]{20}$/.test(b)||!fs.readFileSync("dist/index.html","utf8").includes(b)||!fs.readFileSync("dist/sw.js","utf8").includes(b))process.exit(1)'
