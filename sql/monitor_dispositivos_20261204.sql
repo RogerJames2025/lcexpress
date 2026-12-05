@@ -15,7 +15,7 @@ create table public.lc_monitor_dispositivos (
 alter table public.lc_monitor_dispositivos enable row level security;
 revoke all on public.lc_monitor_dispositivos from public,anon,authenticated;
 grant select,insert,update on public.lc_monitor_dispositivos to authenticated;
-create policy monitor_leer on public.lc_monitor_dispositivos for select to authenticated using (actor=(select auth.uid()) or exists(select 1 from public.perfiles p where p.id=(select auth.uid()) and p.activo and upper(btrim(p.rol))='ADMIN'));
+create policy monitor_leer on public.lc_monitor_dispositivos for select to authenticated using (exists(select 1 from public.perfiles p where p.id=(select auth.uid()) and p.activo and (actor=p.id or upper(btrim(p.rol))='ADMIN')));
 create policy monitor_insertar on public.lc_monitor_dispositivos for insert to authenticated with check(actor=(select auth.uid()) and exists(select 1 from public.perfiles p where p.id=(select auth.uid()) and p.activo));
 create policy monitor_actualizar on public.lc_monitor_dispositivos for update to authenticated using(actor=(select auth.uid())) with check(actor=(select auth.uid()) and exists(select 1 from public.perfiles p where p.id=(select auth.uid()) and p.activo));
 create function public.lc_monitor_hora() returns trigger language plpgsql set search_path=pg_catalog as $$begin new.recibido=clock_timestamp();return new;end;$$;
