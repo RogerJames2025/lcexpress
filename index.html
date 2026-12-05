@@ -70,7 +70,7 @@ dialog{border:0;border-radius:18px;max-width:760px;width:calc(100% - 20px);paddi
   </div>
 </div>
 <header class="top"><div class="topin">
-<div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBmMTcyYSIvPjxwYXRoIGQ9Ik05MyAxMDloOTZ2MjE4aDEzMnY3Nkg5M3oiIGZpbGw9IiNmNTllMGIiLz48cGF0aCBkPSJNMzE5IDEwMmgxMDBsLTY2IDExN2g3M0wyNTIgNDExbDU0LTEzOWgtNzJ6IiBmaWxsPSIjZmZmIi8+PC9zdmc+" alt="LCexpress"><div><h1>LCexpress</h1><small>Inventario, clientes, pedidos y rutas · v10.11.2</small></div></div>
+<div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBmMTcyYSIvPjxwYXRoIGQ9Ik05MyAxMDloOTZ2MjE4aDEzMnY3Nkg5M3oiIGZpbGw9IiNmNTllMGIiLz48cGF0aCBkPSJNMzE5IDEwMmgxMDBsLTY2IDExN2g3M0wyNTIgNDExbDU0LTEzOWgtNzJ6IiBmaWxsPSIjZmZmIi8+PC9zdmc+" alt="LCexpress"><div><h1>LCexpress</h1><small>Inventario, clientes, pedidos y rutas · v10.11.2 <span id="lcBuildLabel"></span></small></div></div>
 <div id="syncStatus" class="sync-pill offline" title="Estado local y de sincronización"><span class="sync-dot"></span><span><span id="syncMain">SIN INTERNET</span><br><span id="syncSub" class="sync-sub">Trabajando localmente</span></span></div>
 <div id="userPill" class="user-pill hidden"><span>👤</span><span><span id="userName">Usuario</span><small id="userRole">—</small></span></div>
 <div class="actions">
@@ -904,6 +904,10 @@ window.actualizarAplicacion=actualizarAplicacion;
 
 if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   let releasePending=false,releaseChecking=false,lastInteraction=Date.now();
+  const installedBuild=document.querySelector('meta[name="lc-build"]')?.content||'';
+  if(installedBuild)$('lcBuildLabel').textContent='· '+installedBuild.slice(0,10);
+  let releaseProbe=false;
+  async function checkPublishedRelease(reg){if(releaseProbe||!navigator.onLine)return;releaseProbe=true;try{const response=await fetch('/lc-release.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)return;const {build}=await response.json();if(!/^[a-f0-9]{20}$/.test(build)||build===installedBuild)return;await reg.update();if(reg.waiting)reg.waiting.postMessage({type:'SKIP_WAITING'});if(!reg.installing&&!reg.waiting)releasePending=true;}catch(e){console.warn('Verificación de versión',e)}finally{releaseProbe=false;}}
   for(const event of ['pointerdown','keydown','input','touchstart'])document.addEventListener(event,()=>{lastInteraction=Date.now()},{capture:true,passive:true});
   function releaseIdle(){return navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>60000&&!document.querySelector('dialog[open]')&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!liveSyncBusy&&!inv36Busy;}
   async function applyReleaseWhenIdle(){
@@ -926,8 +930,9 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
     if(reg.waiting){releasePending=true;reg.waiting.postMessage({type:'SKIP_WAITING'});}
     reg.update().catch(()=>{});
-    setInterval(()=>{if(navigator.onLine)reg.update().catch(()=>{})},60000);
-    window.addEventListener('online',()=>{reg.update().catch(()=>{})});
+    void checkPublishedRelease(reg);setInterval(()=>void checkPublishedRelease(reg),60000);
+    window.addEventListener('online',()=>void checkPublishedRelease(reg));
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkPublishedRelease(reg);});
     reg.addEventListener('updatefound',()=>{
       const w=reg.installing;if(!w)return;
       w.addEventListener('statechange',()=>{
