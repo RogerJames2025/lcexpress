@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Queue} from '../src/lab18.js';
+Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});
 function setup(exact){
  const row={id:'op',actor:'actor',pedido_id:'pedido',estado:'CONFLICTO',solicitud:JSON.stringify({p_operacion:'op',p_pedido:{id:'pedido'}}),respuesta:null,error:null};
  const calls=[];
