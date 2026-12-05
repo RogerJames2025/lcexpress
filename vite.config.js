@@ -14,7 +14,11 @@ export default defineConfig({
     for(const file of walk(dir).sort()){hash.update(relative(dir,file));hash.update(readFileSync(file));}
     const sw=resolve(dir,'sw.js');
     const source=readFileSync(sw,'utf8');
-    const versioned=source.replace(/const CACHE = '[^']+';/,`const CACHE = 'lcexpress-build-${hash.digest('hex').slice(0,20)}';`);
+    const build=hash.digest('hex').slice(0,20);
+    writeFileSync(resolve(dir,'lc-release.json'),JSON.stringify({build}));
+    const html=resolve(dir,'index.html');
+    writeFileSync(html,readFileSync(html,'utf8').replace('<head>',`<head><meta name="lc-build" content="${build}">`));
+    const versioned=source.replace(/const CACHE = '[^']+';/,`const CACHE = 'lcexpress-build-${build}';`);
     if(versioned===source)throw Error('No se pudo versionar Service Worker');
     writeFileSync(sw,versioned);
   }}],
