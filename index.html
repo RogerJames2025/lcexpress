@@ -574,20 +574,28 @@ async function esperarCloud(maxMs=navigator.onLine?10000:1200){
     const t=setTimeout(()=>fin(window.LCCloud||null),maxMs);
   });
 }
-async function replayOfflinePending(){
-  const ops=leerOfflinePending();if(!ops.length||!window.LCCloud)return 0;
-  const c=window.LCCloud;let done=0;
-  for(let i=0;i<ops.length;i++){
-    const op=ops[i];
+let replayOfflineFlight112=null;
+function replayOfflinePending(){if(!replayOfflineFlight112)replayOfflineFlight112=Promise.resolve().then(replayOfflineCore112).finally(()=>{replayOfflineFlight112=null;});return replayOfflineFlight112;}
+async function replayOfflineCore112(){
+  const c=window.LCCloud;if(!c)return 0;
+  let done=0;
+  const initial=leerOfflinePending();
+  for(const op of initial){
+    const before=leerOfflinePending();
+    if(JSON.stringify(before[0])!==JSON.stringify(op))break;
     try{
       if(!['clientes','settings','categorias_producto','cajas','maletas'].includes(op.store))throw Error('Pendiente protegido');
       if(op.op==='put')await c.put(op.store,op.obj);
       else if(op.op==='del')await c.del(op.store,op.id);
       else if(op.op==='replace')await c.replace(op.store,op.list||[]);
+      else throw Error('Operación auxiliar desconocida');
+      const latest=leerOfflinePending();
+      if(JSON.stringify(latest[0])!==JSON.stringify(op))break;
+      localStorage.setItem(OFFLINE_PENDING_KEY,JSON.stringify(latest.slice(1)));
       done++;
-    }catch(e){console.warn('Pendiente offline no pudo reproducirse todavía',op,e);guardarOfflinePending(ops.slice(i));return done}
+    }catch(e){console.warn('Pendiente offline conservado',e);break;}
   }
-  guardarOfflinePending([]);return done;
+  return done;
 }
 async function getAllStore(store){
   const c=await esperarCloud();
