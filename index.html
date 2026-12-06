@@ -891,26 +891,11 @@ async function init(){
 // Global: callable from Más → Actualizar aplicación.
 async function actualizarAplicacion(){
   if(!navigator.onLine){window.LCDialog.alert('Conéctese a Internet antes de actualizar. Los datos locales se conservan.');return;}
-  if(!await window.LCDialog.confirm('¿Actualizar LCexpress? Guarde el trabajo abierto y confirme que las operaciones pendientes están respaldadas.'))return;
+  if(!await window.LCDialog.confirm('¿Buscar una actualización de LCexpress? Se aplicará automáticamente cuando sea seguro.'))return;
+  if(!window.LCRequestRelease112){window.LCDialog.alert('La actualización segura no está disponible en esta sesión. Los datos locales se conservan.');return;}
   toast('Buscando actualización…');
-  try{
-    if('serviceWorker' in navigator){
-      const regs=await navigator.serviceWorker.getRegistrations();
-      for(const reg of regs){
-        await reg.update().catch(()=>{});
-        if(reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
-      }
-    }
-    // Use a cache-busting navigation so even an older cache-first worker cannot return index.html viejo.
-    const u=new URL(location.href);
-    u.searchParams.set('lcupdate',Date.now().toString());
-    toast('Actualizando LCexpress…');
-    setTimeout(()=>location.replace(u.toString()),500);
-  }catch(e){
-    console.error('Error actualizando aplicación',e);
-    window.LCDialog.alert('No se pudo comprobar la actualización. Se intentará recargar desde Internet.');
-    location.reload();
-  }
+  try{await window.LCRequestRelease112();}
+  catch(e){console.warn('Actualización aplazada por seguridad',e);window.LCDialog.alert('No se pudo comprobar la actualización. Se conservará el trabajo local.');}
 }
 window.actualizarAplicacion=actualizarAplicacion;
 
@@ -953,6 +938,13 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       releasePending=false;location.reload();
     }catch(e){console.warn('Actualización aplazada por seguridad',e)}finally{releaseChecking=false;}
   }
+  window.LCRequestRelease112=async function(){
+    const reg=await navigator.serviceWorker.getRegistration();
+    if(!reg)throw Error('Service Worker no registrado');
+    await checkPublishedRelease(reg);
+    await applyReleaseWhenIdle();
+    toast('La actualización se aplicará automáticamente cuando esté disponible y sea seguro.');
+  };
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     releasePending=true;
     toast('Actualización disponible. Se aplicará cuando no haya trabajo pendiente.');
