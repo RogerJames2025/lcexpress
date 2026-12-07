@@ -852,7 +852,7 @@ async function refrescarUIDesdePowerSync(){
     if(dialogoAbierto('inventoriesDlg'))renderInventarios();
     if(dialogoAbierto('inventoryMovesDlg'))renderMovimientosInventario();
     const activoAhora=inventarioEnCurso();
-    if(dialogoAbierto('inventoryCountDlg')&&currentInventory&&!inventoryFinalizing){currentInventory=inventarios.find(x=>x.id===currentInventory.id)||currentInventory;if(!document.activeElement?.classList?.contains('inv-count-input')&&!inventorySaveBusy)renderInventarioConteo();else renderParticipantesInventario();}
+    if(dialogoAbierto('inventoryCountDlg')&&currentInventory&&!inventoryFinalizing){currentInventory=inventarios.find(x=>x.id===currentInventory.id)||currentInventory;if(['ANULADO','ACEPTADO'].includes(currentInventory.estado)&&!inventorySaveBusy&&!inv36Busy){const cerrado=currentInventory;inventoryAutoDismissedId=cerrado.id;clearInterval(inventoryHeartbeatTimer);inventoryHeartbeatTimer=null;currentInventory=null;cerrarDlg('inventoryCountDlg');toast('Inventario '+cerrado.numero+' '+cerrado.estado.toLowerCase()+' en otro dispositivo');}else if(!document.activeElement?.classList?.contains('inv-count-input')&&!inventorySaveBusy)renderInventarioConteo();else renderParticipantesInventario();}
     else if(activoAhora&&!dialogoAbierto('adminAuthDlg')&&!inventoryFinalizing&&inventoryAutoDismissedId!==activoAhora.id){setTimeout(()=>entrarInventarioActivoAutomatico(),80);}
     await updateSyncStatus();
   }catch(e){console.warn('No se pudo refrescar la interfaz desde PowerSync',e)}finally{liveSyncBusy=false}
