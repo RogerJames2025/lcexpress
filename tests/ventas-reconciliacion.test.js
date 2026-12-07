@@ -37,3 +37,5 @@ for(const solicitud of ['{','null','[]'])test('solicitud inválida aislada: '+so
 });
 
 test('cola offline conserva solicitud sin intentar escritura',async()=>{const {q,row,calls}=setup(true);row.estado='PENDIENTE';const original=row.solicitud;Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});try{await q.process();assert.equal(row.estado,'PENDIENTE');assert.equal(row.solicitud,original);assert.deepEqual(calls,[]);}finally{Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});}});
+
+for(const data of [null,{},''])test('respuesta vacía conserva venta pendiente '+JSON.stringify(data),async()=>{const id='22222222-2222-4222-8222-222222222222';const row={id,estado:'PENDIENTE',pedido_id:'pedido',solicitud:JSON.stringify({p_operacion:id,p_pedido:{id:'pedido'}})};const q=new Queue({},'actor',async()=>({data}));q.rows=async()=>[row];q.update=async(id,estado,respuesta,error)=>{row.estado=estado;row.error=error;};const original=row.solicitud;await q.process();assert.equal(row.estado,'PENDIENTE');assert.equal(row.solicitud,original);assert.match(row.error,/Respuesta incompleta/);});
