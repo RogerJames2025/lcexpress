@@ -25,3 +25,13 @@ for(const estado of ['PENDIENTE','ENVIANDO'])for(const exact of [true,false])tes
 test('sin conexión no consulta ni cambia la venta',async()=>{const {q,row,calls}=setup(true);row.estado='PENDIENTE';row.error='Failed to fetch';Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});try{await q.reconciliarConflictos();assert.equal(row.estado,'PENDIENTE');assert.deepEqual(calls,[]);}finally{Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});}});
 
 test('envío espera reconciliación activa y no duplica procesadores',async()=>{const {q}=setup(true);let liberar;const espera=new Promise(resolve=>{liberar=resolve;});q.reconciling=espera.finally(()=>{q.reconciling=null;});let envios=0;q.process=async()=>{envios++;await Promise.resolve();};const a=q.send(),b=q.send();await Promise.resolve();assert.equal(envios,0);liberar();await Promise.all([a,b]);assert.equal(envios,1);});
+
+for(const solicitud of ['{','null','[]'])test('solicitud inválida aislada: '+solicitud,async()=>{
+ const id='22222222-2222-4222-8222-222222222222';
+ const rows=[{id:'mal',estado:'PENDIENTE',solicitud},{id,estado:'PENDIENTE',pedido_id:'pedido',solicitud:JSON.stringify({p_operacion:id,p_pedido:{id:'pedido'}})}];
+ const q=new Queue({},'actor',async()=>({data:{ok:true,operacion_id:id,pedido_id:'pedido'}}));
+ q.rows=async()=>rows;
+ q.update=async(id,estado,respuesta)=>{const row=rows.find(r=>r.id===id);row.estado=estado;row.respuesta=respuesta;};
+ await q.process();
+ assert.equal(rows[0].estado,'CONFLICTO');assert.equal(rows[0].respuesta.codigo,'SOLICITUD_LOCAL_INVALIDA');assert.equal(rows[0].solicitud,solicitud);assert.equal(rows[1].estado,'CONFIRMADO');
+});
