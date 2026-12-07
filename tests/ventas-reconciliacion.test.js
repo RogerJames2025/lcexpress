@@ -35,3 +35,5 @@ for(const solicitud of ['{','null','[]'])test('solicitud inválida aislada: '+so
  await q.process();
  assert.equal(rows[0].estado,'CONFLICTO');assert.equal(rows[0].respuesta.codigo,'SOLICITUD_LOCAL_INVALIDA');assert.equal(rows[0].solicitud,solicitud);assert.equal(rows[1].estado,'CONFIRMADO');
 });
+
+test('cola offline conserva solicitud sin intentar escritura',async()=>{const {q,row,calls}=setup(true);row.estado='PENDIENTE';const original=row.solicitud;Object.defineProperty(globalThis.navigator,'onLine',{value:false,configurable:true});try{await q.process();assert.equal(row.estado,'PENDIENTE');assert.equal(row.solicitud,original);assert.deepEqual(calls,[]);}finally{Object.defineProperty(globalThis.navigator,'onLine',{value:true,configurable:true});}});
