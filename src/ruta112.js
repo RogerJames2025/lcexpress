@@ -14,7 +14,7 @@ async function rpc(name,args={}){if(!navigator.onLine)throw Error('Conexión req
 window.LCSyncRutaPedidos112=sincronizarRutaPedidos;
 async function abrir(host,ctx){if(!ctx.actor)throw Error('Sesión requerida');const key='lcexpress_ruta112_op_'+ctx.actor;let busy=false;const status=node('p');status.className='hint';
 const q=colaRuta(ctx.actor);
-async function render(){host.replaceChildren(status);const data=await consultarCatalogoRuta(ctx.actor,window.LCCloud?.db,()=>rpc('lc_ruta112_consultar'));const rows=await q.rows();let historicos=new Set();try{historicos=await q.conflictosHistoricos();}catch(e){console.warn('No se pudo verificar conflicto histórico',e);}const pending=rows.filter(x=>x.estado!=='CONFIRMADO'&&!historicos.has(x.id));let r=data.ruta;
+async function render(){host.replaceChildren(status);const data=await consultarCatalogoRuta(ctx.actor,window.LCCloud?.db,()=>rpc('lc_ruta112_consultar'));const rows=await q.rows();let historicos=new Set();try{historicos=await q.conflictosHistoricos();}catch(e){console.warn('No se pudo verificar conflicto histórico',e);}const pending=rows.filter(x=>!['CONFIRMADO','ARCHIVADO'].includes(x.estado)&&!historicos.has(x.id));let r=data.ruta;
 // Reconstruct the local view from durable requests, never from an in-memory draft.
 for(const row of pending){const op=JSON.parse(row.solicitud),d=op.p_datos;if(op.p_accion==='ABRIR'&&row.estado!=='CONFLICTO'&&!r)r={id:row.ruta,nombre:d.nombre,codigo:'PROVISIONAL',estado:'ABIERTA',vehiculo:d.vehiculo,km_inicio:d.km,gastos:0,provisional:true};else if(r?.id===row.ruta&&op.p_accion==='GASTO')r={...r,gastos:Number(r.gastos||0)+Number(d.monto)};else if(r?.id===row.ruta&&op.p_accion==='CERRAR')r={...r,estado:'CIERRE_PENDIENTE'};}
 ctx.cambio(r?.estado==='ABIERTA'&&!pending.some(x=>x.estado==='CONFLICTO'&&x.ruta===r.id)?r:null);
@@ -37,14 +37,15 @@ async function sincronizarRutaPendiente112(){
   const {data:{session},error}=await window.LC_SUPABASE.auth.getSession();
   if(error||!session?.user?.id)return;
   const actor=session.user.id,q=colaRuta(actor),rows=await q.rows();
-  const pendientes=rows.filter(r=>r.estado!=='CONFIRMADO');
+  const pendientes=rows.filter(r=>!['CONFIRMADO','ARCHIVADO'].includes(r.estado));
   // Consultar confirmaciones exactas sin reenviar operaciones rechazadas.
   for(const row of pendientes.filter(r=>r.estado==='CONFLICTO')){
    try{await recuperarConfirmacion112(q,'RUTA',row.id);}catch(e){console.warn('Confirmación de ruta pendiente de revisión',e);}
   }
-  const actuales=(await q.rows()).filter(r=>r.estado!=='CONFIRMADO');
+  await q.archivarHistoricos();
+  const actuales=(await q.rows()).filter(r=>!['CONFIRMADO','ARCHIVADO'].includes(r.estado));
   if(actuales.some(r=>r.estado!=='CONFLICTO'))await window.LCSyncRutaPedidos112(actor);
-  const restantes=(await q.rows()).filter(r=>r.estado!=='CONFIRMADO');
+  const restantes=(await q.rows()).filter(r=>!['CONFIRMADO','ARCHIVADO'].includes(r.estado));
   if(restantes.length!==pendientes.length){
    window.dispatchEvent(new CustomEvent('lcexpress-ruta-sincronizada',{detail:{actor,pendientes:restantes.length}}));
   }
