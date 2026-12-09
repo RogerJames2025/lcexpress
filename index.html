@@ -599,7 +599,7 @@ async function replayOfflineCore112(){
 }
 async function getAllStore(store){
   const c=await esperarCloud();
-  if(c){try{const rows=await c.getAll(store);snapshotStore(store,rows);return rows}catch(e){console.warn('Lectura PowerSync falló; usando snapshot local',store,e)}}
+  if(c){try{const rows=await c.getAll(store);if(['productos','clientes'].includes(store)&&rows.length===0){const previo=getOfflineStore(store);if(previo.length){const st=await c.syncStatus();if(!st.hasSynced||!st.connected)return previo;}}snapshotStore(store,rows);return rows}catch(e){console.warn('Lectura PowerSync falló; usando snapshot local',store,e)}}
   return getOfflineStore(store);
 }
 const SYNCABLE_STORES=new Set(['productos','clientes','pedidos','rutas','settings','inventario_movimientos','inventarios','inventario_detalle','inventario_participantes','inventario_aportes','categorias_producto','cajas','maletas','perfiles']);
