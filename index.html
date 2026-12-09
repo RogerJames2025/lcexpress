@@ -925,7 +925,10 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
   for(const event of ['pointerdown','keydown','input','touchstart'])document.addEventListener(event,()=>{lastInteraction=Date.now()},{capture:true,passive:true});
   function releaseIdle(){return !window.LCRutaPedidosBusy112?.()&&navigator.onLine&&!document.hidden&&Date.now()-lastInteraction>15000&&Array.from(document.querySelectorAll('dialog[open]')).every(d=>['inventoryViewDlg','inventoryMovesDlg'].includes(d.id))&&!currentOrderItems.length&&!currentOrderClient&&!currentOrderOriginal&&!paymentContext&&!orderSaveLock&&!inventorySaveBusy&&!inventoryFinalizing&&!inventoryCreateBusy&&!liveSyncBusy&&!inv36Busy;}
   async function applyReleaseWhenIdle(){
-    if(!releasePending||releaseChecking||!releaseIdle())return;
+    if(!releasePending||releaseChecking)return;
+    const label=$('lcBuildLabel');
+    if(label)label.textContent='· '+(installedBuild.slice(0,10)||'sin build')+' · Actualización pendiente';
+    if(!releaseIdle()){if(label)label.textContent+=' · Esperando inactividad';return;}
     releaseChecking=true;
     try{
       if(!authSession?.user?.id){
@@ -939,7 +942,7 @@ if('serviceWorker' in navigator && window.LC_CONFIG?.releaseApproved === true){
       const cloud=await esperarCloud(),st=await cloud.syncStatus();
       if(!authSession?.user?.id)return;
       if(st.pending!==0){
-        if(st.lastUploadError!=='Escritura protegida; cola conservada para revisión')return;
+        if(st.lastUploadError!=='Escritura protegida; cola conservada para revisión'){if(label)label.textContent+=' · Esperando escrituras PowerSync';return;}
         const head=await cloud.db.getNextCrudTransaction();
         if(!head?.crud?.some(op=>['rutas','pedidos','pedido_detalle','productos','inventario_movimientos','perfiles','inventarios','inventario_detalle','inventario_aportes','inventario_participantes'].includes(op.table)))return;
       }else if(st.pending!==0)return;
