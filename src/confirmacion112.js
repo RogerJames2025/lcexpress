@@ -2,7 +2,7 @@
 export async function recuperarConfirmacion112(q,tipo,id){
  const tabla=tipo==='RUTA'?'lc_ruta_cola112':tipo==='PEDIDO'?'lc_cola_local':null;
  if(!tabla)throw Error('Tipo inválido');
- if(q.running)throw Error('Espere a que termine la sincronización');
+ // La consulta oficial es de solo lectura; la escritura usa comparación transaccional.
  const leer=async tx=>(await tx.getAll(`SELECT * FROM ${tabla} WHERE id=? AND actor=?`,[id,q.actor]))[0];
  const r=await leer(q.db);
  if(!r||!['PENDIENTE','CONFLICTO','ENVIANDO'].includes(r.estado))throw Error('Operación no recuperable');
@@ -15,7 +15,7 @@ export async function recuperarConfirmacion112(q,tipo,id){
  if(v?.ok!==true||(tipo==='RUTA'?(v.op!==id||v.ruta!==r.ruta):(v.operacion_id!==(equivalente?data.operacion_oficial:id)||v.pedido_id!==r.pedido_id|| (equivalente&&(!data.operacion_oficial||data.operacion_oficial===id)))))throw Error('Confirmación oficial inválida');
  await q.db.writeTransaction(async tx=>{
   const actual=await leer(tx);
-  if(q.running||!actual||actual.solicitud!==r.solicitud||actual.estado!==r.estado||actual.respuesta!==r.respuesta||actual.error!==r.error)throw Error('La operación cambió; consulte nuevamente');
+  if(!actual||actual.solicitud!==r.solicitud||actual.estado!==r.estado||actual.respuesta!==r.respuesta||actual.error!==r.error)throw Error('La operación cambió; consulte nuevamente');
   await tx.execute(`UPDATE ${tabla} SET estado=?,respuesta=?,error=? WHERE id=? AND actor=?`,['CONFIRMADO',JSON.stringify(equivalente?{...v,operacion_local:id,confirmacion_equivalente:true}:v),null,id,q.actor]);
  });
  return {estado:'CONFIRMACION_EXACTA'};
