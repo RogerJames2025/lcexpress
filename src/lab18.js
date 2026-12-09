@@ -23,7 +23,7 @@ export class Queue {
   const r=await this.get(id);
   if(!r||!['PENDIENTE','CONFLICTO'].includes(r.estado))throw Error('Solicitud no cancelable');
   const a=JSON.parse(r.solicitud);
-  if(a.p_accion!=='GUARDAR'||!INCIDENTE_JANDRES_BLOQUEADOS.has(String(a.p_pedido?.numero||'').replace(/^PEND-/i,'')))throw Error('Cancelación restringida a las tres solicitudes JANDRES');
+  if(a.p_accion!=='GUARDAR'||!INCIDENTE_JANDRES_BLOQUEADOS.has(String(a.p_pedido?.numero||'').replace(/^PEND-/i,'')))throw Error('Cancelación restringida a solicitudes autorizadas por administración');
   const resultado=await recuperarConfirmacion112(this,'PEDIDO',id);
   if(resultado.estado!=='SIN_CONFIRMACION')throw Error('No se puede cancelar: la confirmación oficial requiere revisión ('+resultado.estado+')');
   if(this.running)throw Error('Sincronización iniciada; consulte nuevamente');
@@ -65,7 +65,7 @@ export class Queue {
   try{const {data,error}=await this.rpc('lc_pedido_versionado_prueba',args);if(error){if(error.code==='42702'||/column reference ["']?precio["']? is ambiguous/i.test(error.message||'')){await this.update(r.id,'CONFLICTO',{ok:false,codigo:'SQL_PRECIO_AMBIGUO',mensaje:'Error SQL 42702: no reenviar automáticamente; conservar la venta local y revisar la función del servidor',sqlstate:error.code||'42702',detalle:rpcErrorCompleto(error)});continue;}throw Error(rpcErrorCompleto(error));}if(['REVISION_DESACTUALIZADA','STOCK_INSUFICIENTE','SALDO_PUNTOS_INSUFICIENTE','PROMOCION_REVISAR','AUTORIZACION_COSTO_REQUERIDA','RUTA_HISTORICA_INMUTABLE','RUTA_AJENA','RUTA_NO_ACTIVA_O_AJENA','DATOS_RUTA_INVALIDOS','VENDEDOR_PEDIDO_INVALIDO'].includes(data?.codigo)){await this.update(r.id,'CONFLICTO',data);continue;}if(data==null||typeof data!=='object'||Object.keys(data).length===0){await this.update(r.id,'PENDIENTE',null,'Respuesta incompleta de Supabase; consultar confirmación oficial');break;}if(data?.ok!==true||data.operacion_id!==r.id||data.pedido_id!==r.pedido_id)throw Error('Confirmación inválida');await this.update(r.id,'CONFIRMADO',data);}catch(e){if(e.message==='Confirmación inválida'){await this.update(r.id,'CONFLICTO',{ok:false,codigo:'CONFIRMACION_INVALIDA',mensaje:'La respuesta del servidor no coincide con la operación local; consultar confirmación oficial antes de cualquier reenvío'});continue;}await this.update(r.id,'PENDIENTE',null,e.message);break;}
  }}
 }
-const INCIDENTE_JANDRES_BLOQUEADOS=new Set(["d11cc19b-7cc8-4e2c-9775-8144ea46a454","794d2d17-6ecc-47a6-aeec-1617d5ac07f4","e35a8f43-2b65-408f-86bb-0448b5b2b2f3","6f63c771-a2f0-4f8f-a693-ef9fbccb65da","b83f1649-6fb3-4a28-8c05-28cad5f3ab46"]);
+const INCIDENTE_JANDRES_BLOQUEADOS=new Set(["92022f94-37ed-4d96-a7a1-5dc5a04d2ab4","d11cc19b-7cc8-4e2c-9775-8144ea46a454","794d2d17-6ecc-47a6-aeec-1617d5ac07f4","e35a8f43-2b65-408f-86bb-0448b5b2b2f3","6f63c771-a2f0-4f8f-a693-ef9fbccb65da","b83f1649-6fb3-4a28-8c05-28cad5f3ab46"]);
 function rpcErrorCompleto(error){return [error?.message,error?.details,error?.hint,error?.code&&('SQLSTATE '+error.code)].filter(Boolean).join(' | ')||'Error de Supabase sin detalles';}
 const queues=new Map();
 async function queue(actor){if(!actor)throw Error('Sesión requerida');if(!window.LCCloud?.db)throw Error('SQLite no disponible');if(!queues.has(actor))queues.set(actor,new Queue(window.LCCloud.db,actor,async(name,args)=>{const sb=window.LC_SUPABASE;const {data}=await sb.auth.getSession();if(data?.session?.user?.id!==actor)throw Error('Sesión diferente: no se enviará el pedido');return sb.rpc(name,args);}));return queues.get(actor);}
