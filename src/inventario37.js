@@ -1,4 +1,4 @@
-const aperturaConfirmada=(req,d)=>req?.p_accion==='INICIAR'&&typeof d?.id==='string'&&/^INV\d+$/.test(d.numero||'')&&typeof d.existente==='boolean'&&Number.isInteger(d.productos)&&d.productos>=0;
+const aperturaConfirmada=(req,d)=>req?.p_accion==='INICIAR'&&typeof d?.id==='string'&&/^INV\d+$/.test(d.numero||'')&&(d.existente===true||(d.existente===false&&Number.isInteger(d.productos)&&d.productos>=0));
 // Cola local exclusiva de inventario. Nunca escribe tablas sincronizadas.
 export class Inventario37 {
  constructor(db,actor,device,rpc,estadoRpc=null,tomaRpc=null){this.db=db;this.actor=actor;this.device=device;this.rpc=rpc;this.estadoRpc=estadoRpc;this.tomaRpc=tomaRpc;this.running=null;}
