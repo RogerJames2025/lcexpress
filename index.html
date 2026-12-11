@@ -1596,6 +1596,11 @@ async function iniciarTomaInventario(){
   inventoryCreateBusy=true;const btn=document.querySelector('[onclick="iniciarTomaInventario()"]'),bt=btn?.textContent||'';if(btn){btn.disabled=true;btn.textContent='Creando…'}
   try{
     const c=await esperarCloud();await c.syncNow({timeoutMs:15000});
+    await loadAll({permitirSemilla:false});
+    const {data:activas,error:consultaError}=await sb.from('inventarios').select('id,numero,estado').in('estado',['EN_CONTEO','PENDIENTE_AUTORIZACION']).limit(2);
+    if(consultaError)throw Error('No se pudo verificar si existe una toma activa: '+consultaError.message);
+    if(activas?.length>1)throw Error('Existe más de una toma activa. Se requiere revisión administrativa.');
+    if(activas?.length){const activa=activas[0];if(!inventarios.some(x=>x.id===activa.id)){toast('Ya existe '+activa.numero+'. Espere su sincronización.');return;}cerrarDlg('inventoriesDlg');await abrirInventario(activa.id);toast('Se abrió la toma existente '+activa.numero);return;}
     const data=await inv36('INICIAR',{});
     await c.syncNow({timeoutMs:15000});await loadAll({permitirSemilla:false});
     const id=data?.id||data?.inventario_id,inv=id?inventarios.find(x=>x.id===id):inventarioEnCurso();if(!inv){window.LCDialog.alert('La toma está confirmada en el servidor. Todavía no llegó a este dispositivo. No cree otra toma; espere la sincronización automática y abra la existente.');return;}
