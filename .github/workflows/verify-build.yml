@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [fix/cola-ventas-jandres-20261120]
+    branches: [main, fix/cola-ventas-jandres-20261120]
   workflow_dispatch:
 permissions:
   contents: read
